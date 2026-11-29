@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e0d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Pantau Sinyal</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: satu kolom ala aplikasi seluler (maks 440px): header, pilih timeframe, kartu sinyal, 6 indikator, tab bawah. Tema gelap tunggal. */
+:root {
+  --bg: #0b0e0d;
+  --panel: #131817;
+  --panel2: #1a211f;
+  --line: #2a3330;
+  --fg: #eaf1ee;
+  --muted: #8b9a95;
+  --buy: #5fd59b;
+  --sell: #ff5a3c;
+  --wait: #e3b341;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px;
+  padding-block: 12px 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.app { max-width: 440px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; gap: 12px; padding-bottom: 96px; }
+h1, h2, .num { font-family: var(--font-display); }
+.num { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--buy); outline-offset: 2px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.brand svg { flex: none; }
+.brand h1 { margin: 0; font-size: 18px; color: var(--buy); white-space: nowrap; }
+.pair { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 12px; color: var(--muted); }
+.pair b { color: var(--fg); font-size: 15px; font-weight: 600; }
+select { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 6px; font: 600 12px var(--font-display); }
+.demo { font-size: 11px; color: var(--wait); border: 1px solid #5b4a1b; border-radius: 99px; padding: 3px 8px; white-space: nowrap; }
+
+.tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.tabs button { background: none; border: 0; border-radius: 10px; padding: 9px 0; font-family: var(--font-display); font-weight: 600; font-size: 13px; color: var(--muted); }
+.tabs button[aria-pressed="true"] { background: var(--buy); color: #04140c; }
+
+.signal { position: relative; border-radius: 20px; padding: 18px 16px 14px; background: var(--panel); border: 1.5px solid var(--c, var(--line)); box-shadow: 0 0 28px -8px var(--c, transparent); overflow: hidden; transition: border-color .3s, box-shadow .3s; }
+.signal[data-s="BUY"] { --c: var(--buy); }
+.signal[data-s="SELL"] { --c: var(--sell); }
+.signal[data-s="WAIT"] { --c: var(--wait); }
+.sig-top { display: flex; align-items: center; gap: 16px; position: relative; z-index: 1; }
+.orb { flex: none; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 40%, #000)); box-shadow: 0 0 22px -2px var(--c); }
+.orb svg { width: 34px; height: 34px; }
+.sig-word { font-family: var(--font-display); font-weight: 700; font-size: 52px; line-height: 1; letter-spacing: -.02em; color: var(--c); }
+.sig-sub { margin-top: 6px; color: var(--fg); font-size: 13px; }
+.sig-sub .num { font-weight: 600; }
+.spark-bg { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; opacity: .55; }
+.strength { position: relative; z-index: 1; margin-top: 34px; }
+.strength .row { display: flex; justify-content: space-between; font-weight: 600; font-size: 13px; }
+.strength .lvl { color: var(--c); }
+.bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.bars i { height: 6px; border-radius: 3px; background: #2c3532; }
+.bars i.on { background: var(--c); }
+.instruct { text-align: center; font-family: var(--font-display); font-weight: 500; font-size: 15px; padding: 2px 8px; }
+.instruct b[data-s="BUY"] { color: var(--buy); } .instruct b[data-s="SELL"] { color: var(--sell); } .instruct b[data-s="WAIT"] { color: var(--wait); }
+.refresh { width: 100%; border: 0; border-radius: 12px; padding: 15px; background: var(--buy); color: #04140c; font-weight: 600; font-size: 15px; }
+.refresh:active { transform: scale(.99); }
+
+.sec-h { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--font-display); font-weight: 600; margin-top: 4px; }
+.sec-h span:last-child { color: var(--muted); font-weight: 500; font-size: 13px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; align-items: center; min-width: 0; position: relative; overflow: hidden; }
+.tile .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--panel2); display: grid; place-items: center; z-index: 1; }
+.tile .ic svg { width: 18px; height: 18px; }
+.tile .t { z-index: 1; min-width: 0; }
+.tile .k { font-size: 13px; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .v { font-family: var(--font-display); font-weight: 600; font-size: 15px; margin-top: 1px; }
+.tile .v.up { color: var(--buy); } .tile .v.down { color: var(--sell); } .tile .v.flat { color: var(--muted); }
+.tile svg.sp { position: absolute; right: 0; bottom: 0; width: 55%; height: 100%; opacity: .5; }
+
+nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px max(16px, env(safe-area-inset-left, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, var(--bg) 70%, transparent); }
+nav .bar { max-width: 440px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px; }
+nav button { background: none; border: 1px solid transparent; border-radius: 15px; padding: 9px 0 8px; display: grid; justify-items: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+nav button svg { width: 22px; height: 22px; }
+nav button[aria-current="page"] { background: #17382b; border-color: #2f7a58; color: var(--buy); }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; gap: 10px; }
+.card h2 { margin: 0; font-size: 16px; }
+.card p, .card li { margin: 0; line-height: 1.55; color: #c5d1cc; }
+.card ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.warn { border-color: #5b4a1b; background: #1c1808; }
+.warn h2 { color: var(--wait); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--panel2); border-radius: 12px; padding: 10px; }
+.stat small { color: var(--muted); display: block; font-size: 11px; }
+.stat b { font-family: var(--font-display); font-size: 20px; }
+.log { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; }
+.log .r { display: grid; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: center; background: var(--panel2); border-radius: 10px; padding: 8px 10px; font-size: 13px; min-width: 0; }
+.log .r .d { font-family: var(--font-display); font-weight: 700; }
+.log .r .d.BUY { color: var(--buy); } .log .r .d.SELL { color: var(--sell); }
+.log .r .res { font-weight: 600; font-size: 12px; }
+.res.win { color: var(--buy); } .res.loss { color: var(--sell); } .res.pend { color: var(--muted); }
+.ghost { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; color: var(--muted); }
+.view[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#131817" stroke="#2a3330"/><path d="M6 19l5-5 4 3 7-8" stroke="#5fd59b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h1>Pantau Sinyal</h1>
+    </div>
+    <div class="pair"><select id="symsel" aria-label="Pasangan"></select><b class="num" id="px">–</b></div>
+  </header>
+
+  <section class="view" id="v-signals">
+    <div style="display:grid;gap:12px">
+      <div class="demo" id="status" style="justify-self:start">Menghubungkan…</div>
+      <div class="tabs" id="tfs" role="group" aria-label="Timeframe"></div>
+
+      <div class="signal" id="sig" data-s="WAIT">
+        <div class="sig-top">
+          <div class="orb" id="orb"></div>
+          <div>
+            <div class="sig-word" id="word">TUNGGU</div>
+            <div class="sig-sub">Masuk dalam <span class="num" id="cd">00:00</span> · <span id="durlbl">5 dtk</span></div>
+          </div>
+        </div>
+        <svg class="spark-bg" id="bgspark" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="strength">
+          <div class="row"><span>Kekuatan sinyal</span><span class="lvl" id="lvl">lemah</span></div>
+          <div class="bars" id="bars"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <div class="instruct" id="instr"></div>
+      <button class="refresh" id="refresh" type="button">Perbarui sinyal</button>
+
+      <div class="sec-h"><span>Bacaan indikator · kuotasi nyata</span><span class="num" id="cnt">6 dari 6</span></div>
+      <div class="grid" id="tiles"></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-learn" hidden>
+    <div style="display:grid;gap:12px">
+      <div class="card warn">
+        <h2>Baca ini dulu</h2>
+        <p>Pergerakan harga dalam hitungan detik hampir sepenuhnya acak. Indikator di halaman ini tidak bisa memprediksinya. Aplikasi sinyal yang menjanjikan kemenangan pada opsi biner 5 detik biasanya bertujuan menarik deposit. Jangan pakai uang yang tidak siap hilang.</p>
+      </div>
+      <div class="card">
+        <h2>Cara sinyal dihitung</h2>
+        <ul>
+          <li><b>Tren</b>: posisi harga terhadap EMA 200 dan arah kemiringannya.</li>
+          <li><b>EMA 50/200</b>: EMA 50 di atas EMA 200 berarti naik, di bawah berarti turun.</li>
+          <li><b>Momentum</b>: selisih harga sekarang dengan harga satu jendela waktu lalu.</li>
+          <li><b>RSI</b>: di bawah 30 dianggap jenuh jual (naik), di atas 70 jenuh beli (turun).</li>
+          <li><b>Gerak 1 menit</b>: rentang pergerakan dalam pip, dipakai sebagai konteks volatilitas.</li>
+          <li><b>Level bawah</b>: jarak harga ke titik terendah jendela terakhir.</li>
+        </ul>
+        <p>Sinyal BELI atau JUAL muncul bila tren, EMA, momentum, dan RSI searah. Kalau saling bertentangan, hasilnya TUNGGU.</p>
+      </div>
+      <div class="card">
+        <h2>Uji sendiri</h2>
+        <p>Setiap kali kamu menekan Perbarui sinyal, sinyal dicatat lalu dinilai otomatis saat waktunya habis. Lihat tab Profil: persentase menang akan mendekati 50%, dan di bawah itu setelah payout dan spread diperhitungkan.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-profile" hidden>
+    <div style="display:grid;gap:12px">
+      <div class="card">
+        <h2>Rekam jejak sinyal</h2>
+        <div class="stats">
+          <div class="stat"><small>Selesai</small><b class="num" id="st-n">0</b></div>
+          <div class="stat"><small>Menang</small><b class="num" id="st-w">0</b></div>
+          <div class="stat"><small>Persen menang</small><b class="num" id="st-p">–</b></div>
+        </div>
+        <div class="log" id="log"></div>
+        <button class="ghost" id="clear" type="button">Hapus riwayat</button>
+      </div>
+      <div class="card"><p>Riwayat disimpan di browser ini saja. Hasil dinilai dari harga Binance saat waktu habis, tanpa spread dan tanpa potongan payout. Di platform sungguhan hasilnya akan lebih buruk dari angka ini.</p></div>
+    </div>
+  </section>
+</div>
+
+<nav><div class="bar" id="nav">
+  <button type="button" data-v="signals" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V10M12 20V4M18 20v-7"/></svg>Sinyal</button>
+  <button type="button" data-v="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg>Belajar</button>
+  <button type="button" data-v="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profil</button>
+</div></nav>
+
+<script>
+(function () {
+  var SYMS = { BTCUSDT: {n:"BTC/USDT", pip:1, d:2}, ETHUSDT: {n:"ETH/USDT", pip:0.1, d:2}, SOLUSDT: {n:"SOL/USDT", pip:0.01, d:3}, EURUSDT: {n:"EUR/USDT", pip:0.0001, d:5} };
+  var sym = "BTCUSDT", PIP = 1, DEC = 2, TICK_MS = 1000, SPS = 1, ready = false;
+  var TFS = [["S3",3],["S5",5],["S15",15],["S30",30],["M1",60],["M5",300],["M15",900]];
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- harga langsung (Binance, API publik) ---------- */
+  var prices = [], price = 0, ws = null, lastTrade = 0;
+  function setStatus(t, ok) { var e = $("status"); e.textContent = t; e.style.color = ok ? "var(--buy)" : "var(--wait)"; e.style.borderColor = ok ? "#2f7a58" : "#5b4a1b"; }
+  function loadSymbol(k) {
+    sym = k; PIP = SYMS[k].pip; DEC = SYMS[k].d; ready = false; prices = []; cur = null;
+    setStatus("Menghubungkan…", false);
+    if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} ws = null; }
+    fetch("https://api.binance.com/api/v3/klines?symbol=" + k + "&interval=1s&limit=1000")
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function (rows) {
+        if (sym !== k) return;
+        prices = rows.map(function (x) { return +x[4]; });
+        price = lastTrade = prices[prices.length - 1];
+        ready = true; setStatus("Data langsung · Binance", true);
+        $("px").textContent = price.toFixed(DEC);
+        generate(false); connectWS(k);
+      })
+      .catch(function () { setStatus("Gagal memuat data. Periksa koneksi lalu pilih ulang pasangan.", false); });
+  }
+  function connectWS(k) {
+    try {
+      ws = new WebSocket("wss://stream.binance.com:9443/ws/" + k.toLowerCase() + "@trade");
+      ws.onmessage = function (m) { try { var d = JSON.parse(m.data); if (d.p) lastTrade = +d.p; } catch (e) {} };
+      ws.onclose = function () { if (sym === k) setTimeout(function () { if (sym === k) connectWS(k); }, 2000); };
+    } catch (e) {}
+  }
+
+  /* ---------- indikator ---------- */
+  function emaLast(arr, p) {
+    var k = 2 / (p + 1), e = arr[0], prev = e;
+    for (var i = 1; i < arr.length; i++) { prev = e; e = arr[i] * k + e * (1 - k); }
+    return [e, prev];
+  }
+  function rsi(arr, n) {
+    var g = 0, l = 0, s = arr.length - n;
+    for (var i = s + 1; i < arr.length; i++) { var d = arr[i] - arr[i - 1]; if (d > 0) g += d; else l -= d; }
+    if (g + l === 0) return 50;
+    return 100 - 100 / (1 + g / (l || 1e-12));
+  }
+  function analyze(tfIdx) {
+    var dur = TFS[tfIdx][1], w = Math.max(6, dur * SPS);
+    var a = prices, last = a[a.length - 1];
+    var e200 = emaLast(a, 200), e50 = emaLast(a, 50);
+    var trendDir = last > e200[0] && e200[0] >= e200[1] ? 1 : last < e200[0] && e200[0] <= e200[1] ? -1 : 0;
+    var emaDir = e50[0] > e200[0] ? 1 : e50[0] < e200[0] ? -1 : 0;
+    var back = a[Math.max(0, a.length - 1 - w)];
+    var momPips = (last - back) / PIP;
+    var sd = 0, nn = Math.min(100, a.length - 1); for (var q = a.length - nn; q < a.length; q++) { var dd = a[q] - a[q - 1]; sd += dd * dd; } sd = Math.sqrt(sd / nn);
+    var thr = Math.max(0.0001, sd * Math.sqrt(w) * 0.3 / PIP);
+    var momDir = momPips > thr ? 1 : momPips < -thr ? -1 : 0;
+    var r = rsi(a, Math.max(14, Math.min(w, 200)));
+    var rsiDir = r < 30 ? 1 : r > 70 ? -1 : 0;
+    var m1 = a.slice(-60), hi = Math.max.apply(null, m1), lo = Math.min.apply(null, m1);
+    var win = a.slice(-Math.max(w, 60)), wlo = Math.min.apply(null, win);
+    var score = trendDir + emaDir + momDir + rsiDir;
+    var sig = "WAIT";
+    if (Math.abs(score) >= 2 && Math.sign(score) === momDir) sig = score > 0 ? "BUY" : "SELL";
+    var str = sig === "WAIT" ? 0 : Math.min(3, Math.abs(score) - 1);
+    return { sig: sig, str: str, dur: dur, last: last,
+      tiles: [
+        { k: "Tren · EMA 200", v: trendDir > 0 ? "naik ↑" : trendDir < 0 ? "turun ↓" : "datar", cls: trendDir > 0 ? "up" : trendDir < 0 ? "down" : "flat", ic: "trend", sp: 400 },
+        { k: "EMA 50/200", v: emaDir > 0 ? "naik ↑" : emaDir < 0 ? "turun ↓" : "datar", cls: emaDir > 0 ? "up" : emaDir < 0 ? "down" : "flat", ic: "trend", sp: 800 },
+        { k: "Momentum", v: momDir > 0 ? "naik ↑" : momDir < 0 ? "turun ↓" : "datar", cls: momDir > 0 ? "up" : momDir < 0 ? "down" : "flat", ic: "bolt", sp: Math.max(10, w) },
+        { k: "RSI", v: r.toFixed(0), cls: rsiDir > 0 ? "up" : rsiDir < 0 ? "down" : "", ic: "gauge", sp: 200 },
+        { k: "Gerak 1 mnt", v: "±" + ((hi - lo) / PIP).toFixed(0) + " pip", cls: "", ic: "arrows", sp: 120 },
+        { k: "Level bawah", v: ((last - wlo) / PIP).toFixed(0) + " pip", cls: "", ic: "steps", sp: 120 }
+      ] };
+  }
+
+  /* ---------- gambar ---------- */
+  var ICONS = {
+    trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    gauge: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4"/>',
+    arrows: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
+    steps: '<path d="M4 18h5v-5h5V8h6"/>'
+  };
+  function spark(n, color, W, H) {
+    var s = prices.slice(-n); if (s.length < 2) return "";
+    var mn = Math.min.apply(null, s), mx = Math.max.apply(null, s), rg = (mx - mn) || PIP, pts = [];
+    for (var i = 0; i < s.length; i += Math.max(1, Math.floor(s.length / 60))) pts.push((i / (s.length - 1) * W).toFixed(1) + "," + (H - 6 - (s[i] - mn) / rg * (H - 12)).toFixed(1));
+    return '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+  }
+  var COL = { BUY: "#5fd59b", SELL: "#ff5a3c", WAIT: "#e3b341" };
+  var WORD = { BUY: "BELI", SELL: "JUAL", WAIT: "TUNGGU" };
+  var ARROW = {
+    BUY: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17l5-6 4 3 6-8M14 6h6v6"/></svg>',
+    SELL: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 6 4-3 6 8M14 18h6v-6"/></svg>',
+    WAIT: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>'
+  };
+  function durText(s) { return s >= 60 ? (s / 60) + " mnt" : s + " dtk"; }
+
+  /* ---------- keadaan ---------- */
+  var tf = 1, cur = null, expiresAt = 0, log = [];
+  try { log = JSON.parse(localStorage.getItem("ps-log") || "[]"); } catch (e) { log = []; }
+  function save() { try { localStorage.setItem("ps-log", JSON.stringify(log.slice(-200))); } catch (e) {} }
+
+  $("tfs").innerHTML = TFS.map(function (t, i) { return '<button type="button" data-i="' + i + '" aria-pressed="' + (i === tf) + '">' + t[0] + "</button>"; }).join("");
+  $("tfs").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    tf = +b.dataset.i;
+    Array.prototype.forEach.call($("tfs").children, function (c, i) { c.setAttribute("aria-pressed", i === tf); });
+    generate(false);
+  });
+  $("refresh").addEventListener("click", function () { generate(true); });
+
+  function generate(record) {
+    cur = analyze(tf);
+    expiresAt = Date.now() + 10000;
+    if (record && cur.sig !== "WAIT") { log.push({ id: Date.now(), d: cur.sig, y: SYMS[sym].n, p: cur.last, due: Date.now() + cur.dur * 1000, tf: TFS[tf][0], res: null }); save(); renderLog(); }
+    render();
+  }
+
+  function render() {
+    var c = cur, s = c.sig, el = $("sig");
+    el.dataset.s = s;
+    $("word").textContent = WORD[s];
+    $("orb").innerHTML = ARROW[s];
+    $("durlbl").textContent = durText(c.dur);
+    $("lvl").textContent = ["lemah", "sedang", "kuat", "kuat"][c.str] || "lemah";
+    Array.prototype.forEach.call($("bars").children, function (b, i) { b.className = i < Math.max(c.str, s === "WAIT" ? 0 : 1) ? "on" : ""; });
+    $("bgspark").innerHTML = spark(Math.max(60, c.dur * SPS * 3), COL[s], 300, 90);
+    $("instr").innerHTML = s === "WAIT" ? "Indikator belum searah. <b data-s=\"WAIT\">Tunggu</b> sinyal berikutnya" :
+      "Buka <b data-s=\"" + s + "\">" + WORD[s] + "</b> selama " + durText(c.dur) + " bila kamu tetap ingin mencoba";
+    $("tiles").innerHTML = c.tiles.map(function (t) {
+      var col = t.cls === "up" ? COL.BUY : t.cls === "down" ? COL.SELL : "#8b9a95";
+      return '<div class="tile"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="' + col + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[t.ic] + '</svg></div>' +
+        '<div class="t"><div class="k">' + t.k + '</div><div class="v ' + t.cls + '">' + t.v + '</div></div>' +
+        '<svg class="sp" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true">' + spark(t.sp, col, 120, 60) + '</svg></div>';
+    }).join("");
+  }
+
+  function renderLog() {
+    var done = log.filter(function (x) { return x.res; }), wins = done.filter(function (x) { return x.res === "win"; }).length;
+    $("st-n").textContent = done.length; $("st-w").textContent = wins;
+    $("st-p").textContent = done.length ? Math.round(wins / done.length * 100) + "%" : "–";
+    $("log").innerHTML = log.slice().reverse().slice(0, 40).map(function (x) {
+      var t = x.res === "win" ? ["MENANG", "win"] : x.res === "loss" ? ["KALAH", "loss"] : ["menunggu", "pend"];
+      return '<div class="r"><span class="d ' + x.d + '">' + WORD[x.d] + '</span><span class="num">' + (x.y || "") + " " + x.tf + " · " + x.p + '</span><span class="res ' + t[1] + '">' + t[0] + "</span></div>";
+    }).join("") || '<p style="color:var(--muted)">Belum ada sinyal tercatat. Tekan Perbarui sinyal di tab Sinyal.</p>';
+  }
+
+  /* ---------- loop ---------- */
+  var tickCount = 0;
+  setInterval(function () {
+    if (!ready) return;
+    prices.push(lastTrade); if (prices.length > 6000) prices.shift(); price = lastTrade;
+    $("px").textContent = price.toFixed(DEC);
+    var now = Date.now(), changed = false;
+    log.forEach(function (x) { if (!x.res && now >= x.due) { var up = price > x.p, dn = price < x.p; x.res = (x.d === "BUY" && up) || (x.d === "SELL" && dn) ? "win" : "loss"; changed = true; } });
+    if (changed) { save(); renderLog(); }
+    var rem = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+    $("cd").textContent = "00:" + (rem < 10 ? "0" : "") + rem;
+    if (rem === 0 && cur) generate(false);
+    if (cur && ++tickCount % 2 === 0 && document.getElementById("v-signals").hidden === false) {
+      var fresh = analyze(tf); cur.tiles = fresh.tiles; $("bgspark").innerHTML = spark(Math.max(60, cur.dur * SPS * 3), COL[cur.sig], 300, 90);
+      Array.prototype.forEach.call($("tiles").querySelectorAll(".v"), function (v, i) { v.textContent = fresh.tiles[i].v; v.className = "v " + fresh.tiles[i].cls; });
+    }
+  }, TICK_MS);
+
+  /* ---------- navigasi ---------- */
+  $("nav").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    Array.prototype.forEach.call($("nav").children, function (c) { if (c === b) c.setAttribute("aria-current", "page"); else c.removeAttribute("aria-current"); });
+    ["signals", "learn", "profile"].forEach(function (v) { $("v-" + v).hidden = v !== b.dataset.v; });
+    window.scrollTo(0, 0);
+  });
+  $("clear").addEventListener("click", function () { log = []; save(); renderLog(); });
+
+  $("symsel").innerHTML = Object.keys(SYMS).map(function (k) { return '<option value="' + k + '">' + SYMS[k].n + "</option>"; }).join("");
+  $("symsel").addEventListener("change", function () { loadSymbol(this.value); });
+  renderLog(); loadSymbol(sym);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
+</script>
+
+</body>
+</html>

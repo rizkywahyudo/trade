@@ -1,0 +1,10 @@
+{
+  "name": "Pantau Sinyal",
+  "short_name": "Sinyal",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0e0d",
+  "theme_color": "#0b0e0d",
+  "lang": "id",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
